@@ -1,0 +1,1195 @@
+---
+title: "Demografía y mercado laboral: ¿quién paga el futuro?"
+description: |
+  España e Italia frente a la UE: ¿cuántos trabajadores habrá por cada jubilado en 2050, y puede el empleo compensar el envejecimiento?
+author:
+  - Zappino, Christian
+  - Chiavarino, Francesco
+  - Porcar Honrubia, Lara
+date: 2026-12-23
+categories: [trabajo BigData, demografía, mercado laboral, pensiones]
+image: "imagenes/portada.png"
+title-block-banner: "#0B4A41"
+title-block-banner-color: "#FFFFFF"
+bibliography: referencias.bib
+abstract: |
+  Analizamos con datos oficiales de Eurostat si el empleo puede compensar el envejecimiento de la población en España e Italia, comparándolas con la media de la UE. En 2050 habrá 59 mayores de 65 años por cada 100 personas en edad de trabajar en España y 61,3 en Italia, frente a 50,4 en la UE. Actualmente hay alrededor de dos ocupados por cada mayor; si se mantienen las proporciones actuales de ocupados, en 2050 habría aproximadamente uno. Aumentar el empleo hasta la media europea suaviza el problema, pero no lo compensa. Por último, con datos del INE, la Seguridad Social y el Ministerio de Trabajo, vemos que dentro de España hay grandes diferencias: en 2025 hay casi 3 afiliados por pensión en Madrid y solo 1,3 en Asturias.
+---
+
+# Introducción
+
+La población europea envejece año tras año. Cada vez hay más personas mayores, y esto plantea una pregunta: **¿cómo se sostendrán las pensiones y los servicios públicos en el futuro?** Para intentar responder a esta pregunta, analizamos la ratio de dependencia de mayores, que mide cuántas personas de 65 años o más hay por cada 100 personas de entre 15 y 64 años.
+
+## ¿Por qué España e Italia?
+
+Hemos elegido estos dos países porque comparten el problema del envejecimiento, pero parten de situaciones distintas. Italia tiene una población más envejecida que España, aunque las proyecciones de Eurostat apuntan a que España se acercará a Italia en 2050. La UE nos sirve de referencia para comparar ambos países.
+
+## No basta con contar personas
+
+Estar en edad de trabajar no significa estar ocupado y por eso también queremos comparar el número de ocupados con la población de 65 años o más y ver si hay margen para mejorar el empleo.
+
+## La pregunta
+
+**¿Cuántos trabajadores habrá por cada jubilado en 2050 en España e Italia, y puede el empleo compensar el envejecimiento?**
+
+Utilizamos a las personas de 65 años o más como aproximación a los jubilados, aunque no son exactamente el mismo colectivo. Dividimos el trabajo en tres partes:
+
+1. **¿Cuánto envejecemos?** Evolución demográfica y proyecciones hasta 2050.
+2. **¿Cuántos trabajan de verdad?** Ocupados por cada mayor y tasas de empleo por grupos.
+3. **¿Quién sostiene el sistema?** Afiliaciones y pensiones por comunidad autónoma en España entre 2016 y 2025.
+
+# Datos
+
+## Las fuentes
+
+Todos los datos de las partes 1 y 2 proceden de Eurostat y se han descargado desde R con el paquete `eurostat` [@eurostat_pkg]. Hemos usado seis tablas:
+
+| Tabla | Qué contiene | Para qué la usamos |
+|---|---|---|
+| `demo_pjanind` [@eurostat_demo_pjanind] | Indicadores de estructura de la población | Ratio de dependencia de mayores observada |
+| `proj_23ndbi` [@eurostat_proj_23ndbi] | Los mismos indicadores, proyectados (EUROPOP2023) | Ratio de dependencia hasta 2050 |
+| `demo_pjangroup` [@eurostat_demo_pjangroup] | Población por grupos de edad de 5 años y sexo | Mayores de 65, población de 15 a 64 y pirámides |
+| `proj_23np` [@eurostat_proj_23np] | Población proyectada por edad y sexo | Pirámides hasta 2050 |
+| `lfsa_egan` [@eurostat_lfsa_egan] | Ocupados por sexo, edad y nacionalidad | Ratio "real" |
+| `lfsa_ergan` [@eurostat_lfsa_ergan] | Tasas de empleo por sexo, edad y nacionalidad | Quién trabaja: mujeres, mayores de 55 y extranjeros |
+
+Trabajamos con los 27 países de la UE y con la media de la UE (código `EU27_2020`), y nos fijamos sobre todo en España (`ES`) e Italia (`IT`).
+
+Primero buscamos las tablas con `search_eurostat()`, guardamos las copias con `get_eurostat()` y `write_rds()`, y consultamos el significado de los códigos con `label_eurostat()`. A continuación seleccionamos los datos y calculamos los indicadores.
+
+Para la parte 3 necesitamos datos de España por comunidades autónomas que no están en Eurostat, así que usamos tres fuentes españolas:
+
+| Fuente | Qué contiene | Para qué la usamos |
+|---|---|---|
+| INE, Estadística Continua de Población [@ine_ecp] | Población residente por comunidad autónoma, edad y sexo (trimestral) | Pensiones por cada 1.000 habitantes |
+| Seguridad Social, afiliados medios [@seg_social_afiliados] | Afiliados medios por comunidad autónoma, edad y sexo (mensual) | Afiliados por pensión |
+| Ministerio de Trabajo, Anuario de Estadísticas, tabla PEN-19 [@mites_pen] | Pensiones contributivas de la Seguridad Social por comunidad autónoma (en miles) | Afiliados por pensión y pensiones por habitante |
+
+Estas tablas no se pueden descargar con un paquete de R como las de Eurostat: las descargamos a mano desde la web de cada organismo y guardamos una copia en `datos/brutos/` (`pob_ine.rds`, `afiliados_ss.rds` y `pensiones_pen19.rds`). De la tabla de pensiones, que es un Excel con dos hojas, guardamos solo las filas de 2016 a 2025, que son los años que usamos. Trabajamos con las 17 comunidades autónomas (dejamos fuera Ceuta y Melilla).
+
+## Preparación del entorno
+
+Cargamos los paquetes y creamos los objetos que usaremos en todo el trabajo: la lista de los 27 países de la UE, los países en los que nos centramos y los nombres en castellano de los países para las tablas.
+
+```{r}
+#| label: setup
+library(tidyverse)
+library(eurostat)
+
+# países de la UE-27
+paises_ue <- c("AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR",
+               "DE", "EL", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL",
+               "PL", "PT", "RO", "SK", "SI", "ES", "SE")
+
+# los dos países del trabajo y la media de la UE
+paises_foco <- c("ES", "IT", "EU27_2020")
+
+# nombres para las tablas, y el orden en que salen
+df_nombres <- tibble(geo   = c("ES", "IT", "EU27_2020"),
+                     pais  = c("España", "Italia", "UE"),
+                     orden = 1:3)
+
+# nombres en castellano de los 27 países
+df_nombres_ue <- tibble(
+  geo  = paises_ue,
+  pais = c("Austria", "Bélgica", "Bulgaria", "Croacia", "Chipre", "Chequia",
+           "Dinamarca", "Estonia", "Finlandia", "Francia", "Alemania",
+           "Grecia", "Hungría", "Irlanda", "Italia", "Letonia", "Lituania",
+           "Luxemburgo", "Malta", "Países Bajos", "Polonia", "Portugal",
+           "Rumanía", "Eslovaquia", "Eslovenia", "España", "Suecia")
+)
+```
+
+## Descargar los datos
+
+Las tablas se descargan una sola vez y guardamos una copia en `datos/brutos/`. Así el trabajo funciona aunque Eurostat cambie algo, y no hay que esperar a la descarga cada vez que generamos la web. Por eso este bloque tiene `eval: false`: el código se ve, pero no se ejecuta al generar el documento.
+
+Como ejemplo, así encontramos la primera tabla.
+```{r}
+#| label: buscar
+#| eval: false
+# buscamos tablas sobre la estructura de la población
+df_busqueda <- search_eurostat(pattern = "Population structure indicators", type = "all") |>
+  distinct(title, code)   # algunas tablas salen repetidas y por eso nos quedamos con una fila por tabla
+
+df_busqueda
+# salen 4 tablas. La que buscamos es "Population structure indicators at national level": demo_pjanind
+
+label_eurostat_tables("demo_pjanind")   # comprobamos el título
+```
+
+```{r}
+#| label: descarga
+#| eval: false
+# descargamos las 6 tablas completas, con el año como texto (time_format = "raw"), como en las slides
+df_estructura <- get_eurostat("demo_pjanind",   time_format = "raw")   # ratio de dependencia observada
+df_proyeccion <- get_eurostat("proj_23ndbi",    time_format = "raw")   # ratio de dependencia proyectada
+df_poblacion  <- get_eurostat("demo_pjangroup", time_format = "raw")   # población por grupos de edad
+df_pob_proy   <- get_eurostat("proj_23np",      time_format = "raw")   # población proyectada por edad
+df_ocupados   <- get_eurostat("lfsa_egan",      time_format = "raw")   # ocupados
+df_empleo     <- get_eurostat("lfsa_ergan",     time_format = "raw")   # tasas de empleo
+
+# proj_23np es muy grande y antes de guardarla nos quedamos con lo que vamos a usar: escenario base y España, Italia y UE
+df_pob_proy <- df_pob_proy |>
+  filter(projection == "BSL", geo %in% paises_foco)
+
+# guardamos las copias en datos/brutos/ (formato .rds: ocupa poco y se lee rápido)
+write_rds(df_estructura, "datos/brutos/demo_pjanind.rds")
+write_rds(df_proyeccion, "datos/brutos/proj_23ndbi.rds")
+write_rds(df_poblacion,  "datos/brutos/demo_pjangroup.rds")
+write_rds(df_pob_proy,   "datos/brutos/proj_23np.rds")
+write_rds(df_ocupados,   "datos/brutos/lfsa_egan.rds")
+write_rds(df_empleo,     "datos/brutos/lfsa_ergan.rds")
+```
+
+## Entender los códigos
+
+Antes de filtrar hay que saber qué significa cada código. Con `distinct()` vemos los códigos distintos de una columna, y con `label_eurostat()` los traducimos. Este bloque tampoco se ejecuta al generar la web, porque `label_eurostat()` necesita internet.
+
+```{r}
+#| label: codigos
+#| eval: false
+# ¿qué indicadores hay en demo_pjanind? Son 55
+df_estructura |> distinct(indic_de) |> label_eurostat(code = "indic_de")
+# el que buscamos es OLDDEP1: "Old-age dependency ratio 1st variant"
+# (población de 65 años o más respecto a la de 15 a 64)
+
+# ¿qué escenarios de proyección hay? Usamos el escenario base: BSL ("Baseline projections")
+df_proyeccion |> distinct(projection) |> label_eurostat(code = "projection")
+
+# ¿qué grupos de edad hay en demo_pjangroup? Grupos de 5 años: Y_LT5 (menos de 5), Y5-9, ..., Y_GE85 (85 o más)
+df_poblacion |> distinct(age) |> label_eurostat(code = "age")
+
+# códigos de los ocupados: unidad THS_PER (miles de personas), nacionalidad TOTAL, edad Y_GE15 (15 o más)
+df_ocupados |> distinct(unit)    |> label_eurostat(code = "unit")
+df_ocupados |> distinct(citizen) |> label_eurostat(code = "citizen")
+df_ocupados |> distinct(age)     |> label_eurostat(code = "age")
+```
+
+## Leer las copias
+
+A partir de aquí trabajamos con las copias guardadas en `datos/brutos/`.
+
+```{r}
+#| label: leer-datos
+df_estructura <- read_rds("datos/brutos/demo_pjanind.rds")
+df_proyeccion <- read_rds("datos/brutos/proj_23ndbi.rds")
+df_poblacion  <- read_rds("datos/brutos/demo_pjangroup.rds")
+df_pob_proy   <- read_rds("datos/brutos/proj_23np.rds")
+df_ocupados   <- read_rds("datos/brutos/lfsa_egan.rds")
+df_empleo     <- read_rds("datos/brutos/lfsa_ergan.rds")
+```
+
+## Limpiar y transformar los datos
+
+### Ratio de dependencia: observada y proyectada
+
+De `demo_pjanind` nos quedamos con el indicador `OLDDEP1` y los países de la UE. El año viene como texto (`"2024"`), así que lo pasamos a número para poder ordenarlo y compararlo. Hacemos lo mismo con la proyección, eligiendo además el escenario base y los años hasta 2050.
+
+```{r}
+#| label: ratio
+# ratio observada
+df_ratio <- df_estructura |>
+  filter(indic_de == "OLDDEP1",
+         geo %in% c(paises_ue, "EU27_2020")) |>
+  mutate(anio = as.numeric(TIME_PERIOD)) |>
+  select(geo, anio, ratio = values)
+
+# ratio proyectada: escenario base y hasta 2050
+df_ratio_proy <- df_proyeccion |>
+  filter(indic_de == "OLDDEP1",
+         projection == "BSL",
+         geo %in% c(paises_ue, "EU27_2020")) |>
+  mutate(anio = as.numeric(TIME_PERIOD)) |>
+  select(geo, anio, ratio = values) |>
+  filter(anio <= 2050)
+```
+
+La proyección empieza en 2022, antes del último dato observado, así que algunos años aparecen en las dos tablas. Para esos años nos quedamos con el **dato observado**, que es el real. Para ello buscamos el último año observado de cada país y, de la proyección, nos quedamos solo con los años posteriores. Después juntamos las dos tablas, una debajo de otra, con `bind_rows()`. La columna `tipo` nos dice si cada dato es observado o proyectado.
+
+```{r}
+#| label: ratio-total
+# último año observado de cada país
+df_ultimo <- df_ratio |>
+  group_by(geo) |>
+  summarise(ultimo_anio = max(anio))
+
+# de la proyección, solo los años después del último observado
+df_ratio_proy <- df_ratio_proy |>
+  left_join(df_ultimo, by = "geo") |>
+  filter(anio > ultimo_anio) |>
+  select(-ultimo_anio)
+
+# juntamos observado + proyección
+df_ratio_total <- bind_rows(
+  df_ratio      |> mutate(tipo = "Observado"),
+  df_ratio_proy|> mutate(tipo = "Proyección")
+)
+```
+
+### Población por edades y una comprobación
+
+De `demo_pjangroup` calculamos, para cada país y año, cuántas personas tienen 65 años o más y cuántas tienen entre 15 y 64. Como la tabla viene en grupos de 5 años, sumamos los grupos con `group_by()` y `summarise()` y además usamos el sexo total (`T`).
+
+```{r}
+#| label: poblacion
+df_poblacion <- df_poblacion |>
+  filter(geo %in% c(paises_ue, "EU27_2020")) |>
+  mutate(anio = as.numeric(TIME_PERIOD)) |>
+  select(geo, anio, sex, age, poblacion = values)
+
+edades_65_mas <- c("Y65-69", "Y70-74", "Y75-79", "Y80-84", "Y_GE85")
+edades_15_64  <- c("Y15-19", "Y20-24", "Y25-29", "Y30-34", "Y35-39",
+                   "Y40-44", "Y45-49", "Y50-54", "Y55-59", "Y60-64")
+
+df_65_mas <- df_poblacion |>
+  filter(sex == "T", age %in% edades_65_mas) |>
+  group_by(geo, anio) |>
+  summarise(pob_65_mas = sum(poblacion)) |>
+  ungroup()
+
+df_15_64 <- df_poblacion |>
+  filter(sex == "T", age %in% edades_15_64) |>
+  group_by(geo, anio) |>
+  summarise(pob_15_64 = sum(poblacion)) |>
+  ungroup()
+```
+
+Para comprobar que hemos sumado bien los grupos de edad, calculamos la ratio de dependencia (mayores / población de 15 a 64 × 100) y la comparamos con la que publica Eurostat. Si coinciden, los grupos son los correctos.
+
+```{r}
+#| label: comprobacion
+#| code-fold: show
+df_comprobacion <- df_65_mas |>
+  left_join(df_15_64, by = c("geo", "anio")) |>
+  mutate(ratio_nuestra = pob_65_mas / pob_15_64 * 100) |>
+  left_join(df_ratio, by = c("geo", "anio"))
+
+# España, últimos años: ratio_nuestra y ratio (Eurostat) tienen que ser casi iguales
+df_comprobacion |>
+  filter(geo == "ES") |>
+  tail(3)
+```
+
+### Datos para las pirámides de población
+
+Para las pirámides necesitamos la población de hombres y mujeres por grupos de 5 años, en **porcentaje sobre la población total** (así se pueden comparar países de distinto tamaño). Creamos una tabla con los 18 grupos, su nombre y su orden. Al unirla con `inner_join()` nos quedamos solo con esos 18 grupos: así quitamos los totales y otros agregados, que contaríamos dos veces.
+
+```{r}
+#| label: piramides
+df_grupos <- tibble(
+  age = c("Y_LT5", "Y5-9", "Y10-14", "Y15-19", "Y20-24", "Y25-29", "Y30-34",
+          "Y35-39", "Y40-44", "Y45-49", "Y50-54", "Y55-59", "Y60-64",
+          "Y65-69", "Y70-74", "Y75-79", "Y80-84", "Y_GE85"),
+  grupo_edad = c("0-4", "5-9", "10-14", "15-19", "20-24", "25-29", "30-34",
+                 "35-39", "40-44", "45-49", "50-54", "55-59", "60-64",
+                 "65-69", "70-74", "75-79", "80-84", "85+"),
+  orden = 1:18
+)
+
+df_piramides <- df_poblacion |>
+  filter(geo %in% paises_foco, sex %in% c("M", "F")) |>
+  inner_join(df_grupos, by = "age") |>
+  group_by(geo, anio) |>
+  mutate(porcentaje = poblacion / sum(poblacion) * 100) |>   # mutate, no summarise: no queremos perder filas
+  ungroup()
+```
+
+La proyección (`proj_23np`) no viene en grupos de 5 años, sino **por años de edad sueltos** (0, 1, 2, ..., 100 o más). Primero pasamos la edad a número: `"Y37"` es 37, `"Y_LT1"` (menos de 1 año) es 0 y `"Y_GE100"` es 100. Los códigos que no son una edad suelta (como `TOTAL`) se quedan en `NA` y los quitamos. Después calculamos a qué grupo pertenece cada edad con `floor(edad / 5) + 1` (`floor()` redondea hacia abajo: 37 / 5 = 7,4 → 7 → grupo 8, es decir, 35-39) y sumamos.
+
+```{r}
+#| label: piramides-proyeccion
+df_piramides_proy <- df_pob_proy |>
+  filter(sex %in% c("M", "F")) |>
+  mutate(anio = as.numeric(TIME_PERIOD)) |>
+  filter(anio <= 2050) |>
+  mutate(edad = case_when(age == "Y_LT1"   ~ "0",
+                          age == "Y_GE100" ~ "100",
+                          TRUE ~ str_remove(age, "Y")),
+         edad = as.numeric(edad)) |>   # TOTAL y otros agregados pasan a NA (sale un aviso: es normal)
+  filter(!is.na(edad)) |>
+  mutate(orden = if_else(edad >= 85, 18, floor(edad / 5) + 1)) |>
+  group_by(geo, anio, sex, orden) |>
+  summarise(poblacion = sum(values)) |>
+  ungroup() |>
+  left_join(df_grupos |> select(grupo_edad, orden), by = "orden") |>
+  group_by(geo, anio) |>
+  mutate(porcentaje = poblacion / sum(poblacion) * 100) |>
+  ungroup()
+
+# como con la ratio: de la proyección, solo los años después del último observado
+df_ultimo_pir <- df_piramides |>
+  group_by(geo) |>
+  summarise(ultimo_anio = max(anio))
+
+df_piramides_proy <- df_piramides_proy |>
+  left_join(df_ultimo_pir, by = "geo") |>
+  filter(anio > ultimo_anio) |>
+  select(-ultimo_anio)
+
+df_piramides_total <- bind_rows(
+  df_piramides      |> mutate(tipo = "Observado"),
+  df_piramides_proy |> mutate(tipo = "Proyección")
+) |>
+  select(geo, anio, tipo, sex, grupo_edad, orden, poblacion, porcentaje)
+```
+
+### Ocupados y ratio "real"
+
+De `lfsa_egan` nos quedamos con el total de ocupados: los dos sexos (`T`), todas las nacionalidades (`TOTAL`) y 15 años o más (`Y_GE15`). Eurostat da los ocupados en miles, así que los multiplicamos por 1.000 para tenerlos en personas, igual que la población.
+
+Con esto calculamos dos ratios, las dos como "personas por cada mayor de 65 años":
+
+- **ratio demográfica** = población de 15 a 64 / población de 65 o más
+- **ratio real** = ocupados / población de 65 o más
+
+```{r}
+#| label: ratio-real
+df_ocupados_total <- df_ocupados |>
+  filter(sex == "T",
+         citizen == "TOTAL",
+         age == "Y_GE15",
+         geo %in% c(paises_ue, "EU27_2020")) |>
+  mutate(anio = as.numeric(TIME_PERIOD),
+         ocupados = values * 1000) |>      # de miles a personas
+  select(geo, anio, ocupados)
+
+df_ratio_real <- df_ocupados_total |>
+  left_join(df_65_mas, by = c("geo", "anio")) |>
+  left_join(df_15_64,  by = c("geo", "anio")) |>
+  filter(!is.na(pob_65_mas)) |>            # quitamos años sin datos de población
+  mutate(ratio_demografica = pob_15_64 / pob_65_mas,
+         ratio_real        = ocupados  / pob_65_mas)
+
+# formato largo: las dos ratios en una sola columna, para dibujarlas en el mismo gráfico
+df_ratio_real_largo <- df_ratio_real |>
+  pivot_longer(cols = c(ratio_demografica, ratio_real),
+               names_to = "tipo_ratio",
+               values_to = "personas_por_mayor")
+```
+
+### Tasas de empleo por grupos
+
+De `lfsa_ergan` sacamos la tasa de empleo de cuatro grupos. Con `case_when()` le ponemos un nombre a cada combinación de sexo, edad y nacionalidad que nos interesa; el resto de filas se quedan en `NA` y las quitamos.
+
+```{r}
+#| label: tasa-empleo
+df_tasa_empleo <- df_empleo |>
+  filter(geo %in% c(paises_ue, "EU27_2020")) |>
+  mutate(grupo = case_when(
+    sex == "T" & age == "Y20-64" & citizen == "TOTAL" ~ "Total 20-64",
+    sex == "F" & age == "Y20-64" & citizen == "TOTAL" ~ "Mujeres 20-64",
+    sex == "T" & age == "Y55-64" & citizen == "TOTAL" ~ "Mayores 55-64",
+    sex == "T" & age == "Y20-64" & citizen == "FOR"   ~ "Extranjeros 20-64"
+  )) |>
+  filter(!is.na(grupo)) |>
+  mutate(anio = as.numeric(TIME_PERIOD)) |>
+  select(geo, anio, grupo, tasa_empleo = values)
+```
+
+## Pensiones, afiliados y población por comunidad autónoma
+### Introducción: 
+
+En esta parte estudiaremos España por comunidades autónomas. Hemos usado 3 datos: **afiliados** a la Seguridad Social, **pensiones** (Ministerio de Trabajo) y **población** (INE).
+
+Los datos los hemos obtenido a mano, entrando directamente en la web de las fuentes y buscando las tablas. Cada tabla tenía un formato distinto, así que las hemos limpiado por separado y después las hemos unido. Los años escogidos van de 2016 a 2025, el dato más reciente de pensiones.
+
+```{r}
+#| label: parte3-intro
+#| code-summary: Paquetes
+#- PARTE 3: ¿Quién sostiene el sistema? (España por CCAA)
+#-Organización lista: 
+   #Variables: Afiliados, Pensiones, Población 
+   #Territorio: CCAA 
+   #Años: a partir de 2012 hasta el dato más reciente
+#-De dónde saco los datos: 
+ 
+#POBLACIÓN: INE, a mano (me aclaro mucho más), demografía -> cifras de pob -> Est Continua, una vez encontrada la tabla,
+#en resultados por CCAA, vemos que tiene datos trimestrales desde 1971, filtramos desde el 1 de enero de 2012 (INE)        
+#Descargo tabla y la importo, luego filtro mis datos para quedarme con el 1 de enero de cada año, el total de edades y de sexo.
+#El año desde 2012 porque los afiliados empiezan en ese año. 
+
+ #AFILIADOS: Seguridad Social (datos.gob.es), a mano, buscamos Afiliados Medios de la Seguridad Social por CCAA, edad y sexo. 
+#Descargamos tabla e importamos. 
+ 
+
+#PENSIONES: Ministerio de Trabajo (anuario, sección PEN) elegimos PEN-19, Pensiones por ccaa. 
+
+#NOTA: los ficheros originales (csv del INE, csv de afiliados y xls PEN-19) no están en la carpeta del proyecto.
+#Las tablas tal y como se importaron están guardadas en datos/brutos/ en formato .rds:
+#  pob_ine.rds (= df_pob), afiliados_ss.rds (= df_af), pensiones_pen19.rds (= df_pen, ya unidas las dos hojas del xls)
+
+library(tidyverse)
+```
+### Limpieza población
+
+La tabla del INE da la población por edad, sexo, comunidad y trimestre. Nos quedamos con el total de edades y de sexos a 1 de enero de cada año. La población viene como texto, con puntos en los miles, así que quitamos los puntos y la pasamos a formato número.
+
+```{r}
+#| label: parte3-poblacion
+#| results: hide
+#Importo los datos de población: 
+#df_pob <- rio::import("./datos/d_brutos_pob.csv", encoding = "UTF-8")   #importación original, tuve un problema con el encoding, me salía un formato raro, tildes raras, tuve que buscar ayuda (IA) y me explicó que podía utilizar encoding = "UTF-8" y me funcionó. Hicimos una copia en rds de cómo quedó importada para que pesara menos cuando la pasamos al proyecto grupal.  
+df_pob <- rio::import("./datos/brutos/pob_ine.rds")
+names(df_pob) 
+df_pob |> count(Periodo)
+df_pob |> count(Sexo)
+df_pob |> count(`Edad simple`) 
+
+df_pob_ccaa <- df_pob |> filter(Sexo == "Total", 
+                 `Edad simple` == "Todas las edades" , 
+                 str_detect(Periodo, "1 de enero")) |> 
+                 mutate(Any = as.numeric(str_sub(Periodo, -4))) |>   #el periodo venía como texto, 1 de enero de 2025, así que cojo los cuatro últimos caracteres, que son el año, los paso a número y los guardo en una columna nueva para poder filtrar y unir las tablas. 
+                   filter(Any >= 2012)                                 #los afiliados empiezan en 2012 por eso esta fecha
+#compruebo si R está leyendo bien los números de Total
+class(df_pob_ccaa$Total) #character, hay que cambiarlo a numeric 
+head(df_pob_ccaa$Total)
+
+df_pob_ccaa <- df_pob_ccaa |> 
+  mutate(poblacion = as.numeric(str_remove_all(Total, "\\."))) #igual que antes, de texto a número
+
+#ahora selecciono las columnas que me interesan con los datos limpios
+df_pob_ccaa <- df_pob_ccaa |> 
+  select(poblacion, ccaa = `Comunidades y ciudades autónomas`, Any) |> 
+  arrange(Any) 
+```
+### Limpieza de Afiliados a la Seguridad Social
+
+Los afiliados vienen por meses y el periodo es un número como `201601` (enero de 2016). Para sacar el año hacemos la división entera entre 100. Otro problema era que los nombres de las CCAA se escribían diferente que en el INE, pero en las dos tablas empezaban por el mismo número. Lo sacamos con `parse_number()` y lo usamos como código para unirlas.
+
+```{r}
+#| label: parte3-afiliados
+#| results: hide
+#Importo los datos de Afiliados: 
+#df_af <- rio::import("datos/afiliados_brutos.csv", encoding = "Latin-1")   #importación original, mismo problema que en el anterior caso. 
+df_af <- rio::import("./datos/brutos/afiliados_ss.rds")
+names(df_af) 
+df_af |> count(Periodo)
+df_af |> count(`comunidades autónomas`)
+class(df_af$`Total Edad Total Sexo`)
+head(df_af$`Total Edad Total Sexo`) 
+#tenemos varios problemas: el periodo aparece como el año + el mes, las ccaa están escritas diferente a la tabla población
+#Vamos a solucionar primero el del periodo: 
+df_af_1 <- df_af |>
+  mutate(Any = Periodo %/% 100)
+df_af_1 |> count(Any) 
+#ahora el de las ccaa con la función parse_number, que saca el primer número que aparece en el texto
+#Luego separamos el código en una nueva vble cod_ccaa
+df_af_1 <- df_af_1 |>
+  mutate(cod_ccaa = parse_number(`comunidades autónomas`))
+df_pob_ccaa <- df_pob_ccaa |>
+  mutate(cod_ccaa = parse_number(ccaa))
+#Seguimos teniendo un problema: en df_pob los datos están por año y en afiliados por mes, luego se soluciona 
+```
+### Limpieza de pensiones
+
+La tabla de pensiones era un Excel con dos hojas, con una columna por comunidad y los datos en miles. Con `pivot_longer()` la pasamos a formato largo, con una fila por comunidad y año, y multiplicamos por 1.000 para tener el número de pensiones. Los datos que usamos van de 2016 a 2025.
+
+```{r}
+#| label: parte3-pensiones
+#| results: hide
+#PENSIONES: 
+#Importación original desde el xls (dos hojas):
+#df_pen_a <- rio::import("datos/pen_brutos.xls", which = 1) |>
+#  slice(11:20) |>   #los años desde 2016 a 2025
+#  select(any_txt = 1, c01 = 2, c02 = 3, c03 = 4, c04 = 5, c05 = 6,
+#         c06 = 7, c08 = 8, c07 = 9, c09 = 10) |>
+#  mutate(Any = parse_number(any_txt)) |>
+#  select(-any_txt)
+
+#df_pen_b <- rio::import("datos/pen_brutos.xls", which = 2) |>
+#  slice(11:20) |>
+#  select(any_txt = 1, c10 = 2, c11 = 3, c12 = 4, c13 = 5, c14 = 6,
+#         c15 = 7, c16 = 8, c17 = 9, ceuta_melilla = 10) |>
+#  mutate(Any = parse_number(any_txt)) |>
+#  select(-any_txt)
+
+#df_pen <- left_join(df_pen_a, df_pen_b, by = "Any")
+
+df_pen <- rio::import("./datos/brutos/pensiones_pen19.rds")
+
+df_pen_largo <- df_pen |>
+  select(-ceuta_melilla) |>
+  pivot_longer(cols = -Any, names_to = "cod", values_to = "pensiones_miles") |>
+  mutate(cod_ccaa = parse_number(cod),
+         pensiones = round(as.numeric(pensiones_miles) * 1000)) |>
+  select(Any, cod_ccaa, pensiones)
+  #Vamos a ver qué años tenemos en pensiones y qué formato tiene Periodo en afi
+df_pen_largo |>  count(Any) #Desde 2016 hasta 2025
+head(df_af_1$Periodo, 15) #Vemos que sale por año y mes: 201201 es enero de 2012.
+```
+### Unión
+
+Antes de unir las tablas calculamos la media anual de afiliados. Usamos la media de los 12 meses porque en comunidades turísticas como Baleares el empleo cambia mucho entre invierno y verano. Después unimos las tres tablas por año y código de comunidad con `left_join()` y calculamos dos indicadores: los afiliados por pensión y las pensiones por cada 1.000 habitantes. Al final comprobamos que no falte ningún dato.
+
+```{r}
+#| label: parte3-unir
+#LIMPIAR Y UNIR LAS TRES TABLAS: 
+pob_clean <- df_pob_ccaa |>  
+               filter(!is.na(cod_ccaa))  #filtro para que coja las que NO (!) tienen hueco en el código, como por ejemplo el Total 
+
+#Los afiliados están por mes: hago la media de los 12 meses de cada año (2026 fuera, porque aún no está completo)
+af_clean <- df_af_1 |>  
+  filter(!is.na(cod_ccaa), 
+         Any <= 2025) |> 
+  group_by(Any, cod_ccaa) |> 
+  summarise(afiliados = mean(`Total Edad Total Sexo`)) |> 
+  ungroup()
+
+  pen_clean <- df_pen_largo |>
+  filter(!is.na(cod_ccaa)) 
+               
+df_final <- pen_clean |>  
+  left_join(af_clean, by = c("Any", "cod_ccaa")) |> 
+  left_join(pob_clean, by = c("Any", "cod_ccaa")) |> 
+  mutate(
+    afiliados_por_pensionista = afiliados / pensiones, 
+    pensiones_por_1000_hab = (pensiones / poblacion) * 1000)
+#Comprobamos que todo tenga sentido y no se nos haya escapado algún NA
+df_final |> count(Any)
+df_final |> filter(is.na(afiliados) | is.na(poblacion)) #Está bien: salen 0 filas 
+ 
+```
+
+Por último, guardamos la tabla final en `datos/limpios/`. Tiene 170 filas: 17 CCAA durante 10 años.
+
+```{r}
+#| label: parte3-exportar
+# Borramos todo menos df final 
+#- rm(list = ls()[ls() != "df_final"])
+rio::export(df_final, "./datos/limpios/df_final.csv")
+```
+
+Cambiamos los nombres de `df_final` a los que usa el Análisis.
+
+```{r}
+#| label: parte3-para-analisis
+df_nombres_ccaa <- tibble(
+  cod_ccaa = 1:17,
+  ccaa = c("Andalucía", "Aragón", "Asturias", "Baleares", "Canarias",
+           "Cantabria", "Castilla y León", "Castilla-La Mancha", "Cataluña",
+           "C. Valenciana", "Extremadura", "Galicia", "Madrid", "Murcia",
+           "Navarra", "País Vasco", "La Rioja")
+)
+
+df_ccaa <- df_final |>
+  select(-ccaa) |>
+  rename(anio = Any, afiliados_por_pension = afiliados_por_pensionista) |>
+  left_join(df_nombres_ccaa, by = "cod_ccaa")
+
+df_ccaa_espana <- df_ccaa |>
+  group_by(anio) |>
+  summarise(pensiones = sum(pensiones),
+            afiliados = sum(afiliados),
+            poblacion = sum(poblacion)) |>
+  ungroup() |>
+  mutate(afiliados_por_pension  = afiliados / pensiones,
+         pensiones_por_1000_hab = pensiones / poblacion * 1000)
+```
+
+### Guardar los datos limpios
+
+Guardamos los datos limpios en `datos/limpios/`, para poder usarlos también fuera de este documento.
+
+```{r}
+#| label: guardar
+write_csv(df_ratio_total,      "datos/limpios/ratio_dependencia.csv")
+write_csv(df_piramides_total,  "datos/limpios/piramides.csv")
+write_csv(df_ratio_real,       "datos/limpios/ratio_real.csv")
+write_csv(df_ratio_real_largo, "datos/limpios/ratio_real_largo.csv")
+write_csv(df_tasa_empleo,      "datos/limpios/tasa_empleo.csv")
+write_csv(df_ccaa,             "datos/limpios/pensiones_ccaa.csv")
+write_csv(df_ccaa_espana,      "datos/limpios/pensiones_espana.csv")
+```
+
+
+# Análisis
+
+## ¿Cuánto envejecemos?
+
+```{r}
+#| label: fig-ratio-dependencia
+df_plot_ratio <- df_ratio_total |>
+  filter(geo %in% paises_foco, anio >= 1990) |>
+  left_join(df_nombres, by = "geo")
+
+df_2025 <- df_plot_ratio |> filter(anio == 2025)
+df_2050 <- df_plot_ratio |> filter(anio == 2050)
+
+df_plot_ratio |> 
+  ggplot(aes(x = anio, 
+             y = ratio, 
+             color = geo)) +
+  geom_line(aes(linetype = tipo, group = interaction(geo, tipo)), 
+            linewidth = 1,
+            na.rm = TRUE) +
+  geom_point(data = df_plot_ratio |> filter(anio %in% c(2025, 2050)),
+             size = 2.2) +
+  geom_vline(xintercept = 2025, 
+             linetype = "dashed", 
+             color = "grey70", 
+             linewidth = 1) +
+  annotate(geom = "text", #annotazione discreta
+           x = 2026,
+           y = 20,
+           label = "Proyección →",
+           hjust = 0,
+           size = 3.2,
+           fontface = "italic",
+           color = "grey50") +
+  geom_label( #for year 2025
+    data = df_2025,
+    aes(label = paste0(round(ratio, 1), "%")),
+    fill = "white",         
+    linewidth = 0.3,     
+    label.padding = unit(0.18, "lines"), #adds blank space between the number and the label square ("lines" means in relationship with the usual dimension of a character)
+    nudge_x = -1.8,         
+    size = 3.2,
+    fontface = "bold",
+    show.legend = FALSE) +
+  ggrepel::geom_label_repel( #for year 2050
+    data = df_2050,
+    aes(label = paste0(pais, ": ", round(ratio, 1), "%")),
+    direction = "y",
+    fill = "white",
+    linewidth = 0.3,
+    label.padding = unit(0.18, "lines"),
+    hjust = 0,          
+    nudge_x = 1.2,
+    segment.color = "grey70",
+    size = 3.2,
+    fontface = "bold",
+    show.legend = FALSE) +
+  
+  scale_x_continuous(
+    breaks = seq(1990, 2050, 5)) +
+  scale_y_continuous(
+    breaks = seq(20, 60, 10)) +
+  coord_cartesian(
+    xlim = c(1990, 2060),
+    ylim = c(18, 65)) +
+  
+  scale_color_manual(values = c("ES"        = "#3D2B25", 
+                                "IT"        = "#2A6F97", 
+                                "EU27_2020" = "#B5543C")) +
+  scale_linetype_manual(values = c("Observado"  = "solid",
+                                   "Proyección" = "dashed"),
+                        guide = "none") + 
+  labs(
+    title = "Evolución de la ratio de dependencia de mayores (1990-2050)",
+    subtitle = "Mayores de 65 años por cada 100 personas de 15 a 64 años\n(observado y proyección EUROPOP2023)",
+    x = NULL,
+    y = "Ratio de dependencia",
+    color = NULL,
+    caption = "Fuente: Eurostat (demo_pjanind, proj_23ndbi). Elaboración propia.") +
+  theme_minimal(base_size = 11) +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_blank(),
+    plot.title = element_text(face = "bold", size = 13, color = "#3D2B25"),
+    plot.subtitle = element_text(size = 10, color = "grey35"),
+    plot.caption = element_text(size = 8, color = "grey50", hjust = 1),
+    panel.grid.minor = element_blank(),
+    panel.grid.major.x = element_blank())
+```
+
+En 1990 España e Italia estaban casi igual: 20,2 y 21,5 mayores por cada 100 personas en edad de trabajar. Desde entonces Italia ha envejecido mucho más deprisa y en 2025 llega a 39, frente a 31,2 en España y 34,4 en la UE. Pero en los próximos 25 años es España la que más acelera: según la proyección de Eurostat, su ratio casi se duplica hasta 59 en 2050 y se queda muy cerca de la italiana (61,3), mientras que la media de la UE sube hasta 50,4.
+
+¿Es España un caso especial dentro de la UE? Para verlo calculamos cuánto aumenta la ratio de cada país desde su último dato observado hasta 2050, y los ordenamos.
+
+```{r}
+#| label: tbl-aumento
+#| tbl-cap: "Los 5 países de la UE donde más aumenta la ratio de dependencia hasta 2050, más España e Italia. Fuente: Eurostat (demo_pjanind, proj_23ndbi). Elaboración propia."
+# ratio de hoy (último año observado de cada país)
+df_hoy_ratio <- df_ratio_total |>
+  filter(tipo == "Observado", geo %in% paises_ue) |>
+  group_by(geo) |>
+  filter(anio == max(anio)) |>
+  ungroup() |>
+  select(geo, ratio_hoy = ratio)
+
+# ratio en 2050, aumento y puesto de cada país
+df_aumento <- df_ratio_total |>
+  filter(anio == 2050, geo %in% paises_ue) |>
+  select(geo, ratio_2050 = ratio) |>
+  left_join(df_hoy_ratio, by = "geo") |>
+  mutate(aumento = ratio_2050 - ratio_hoy) |>
+  arrange(desc(aumento)) |>
+  mutate(puesto = row_number())
+
+puesto_es <- df_aumento |> filter(geo == "ES") |> pull(puesto)
+puesto_it <- df_aumento |> filter(geo == "IT") |> pull(puesto)
+
+df_aumento |>
+  filter(puesto <= 5 | geo %in% c("ES", "IT")) |>
+  left_join(df_nombres_ue, by = "geo") |>
+  select(Puesto = puesto, `País` = pais, Hoy = ratio_hoy, `2050` = ratio_2050, Aumento = aumento) |>
+  knitr::kable(digits = 1, format.args = list(decimal.mark = ","))
+```
+
+De los 27 países de la UE, España es el número `r puesto_es` en aumento de la ratio de dependencia hasta 2050, e Italia el número `r puesto_it`. España solo queda por detrás de Grecia: su ratio sube casi 28 puntos, de 31,2 a 59. Además, los cuatro primeros países son del sur de Europa (Grecia, España, Portugal e Italia). El envejecimiento rápido no es un problema solo de España o de Italia, sino de todo el sur de Europa.
+
+```{r}
+#| label: fig-piramides
+#Questo è tosto quindi metto i commenti per farvi capire cosa sto facendo.
+df_pir_plot <- df_piramides_total |>
+  filter(geo %in% c("ES", "IT"), anio >= 2000) |> #filtering years I need (2000-)
+  left_join(df_nombres, by = "geo") |>            #putting the names by country
+  mutate(
+    porc_plot  = if_else(sex == "M", -porcentaje, porcentaje),      #putting men on negative and women on positive on the graph, so men on the left and women on the right
+    sexo_etq   = if_else(sex == "M", "Hombres", "Mujeres"),         # naming the men and women
+    grupo_edad = factor(grupo_edad, levels = df_grupos$grupo_edad), #dividing age groups as in the df_groups
+    id_barra   = paste(pais, grupo_edad, sexo_etq, sep = "_"),      #creating a variable for the single combination of sex and age group for each group
+    texto = paste0(" (", anio, ")","<br>", grupo_edad, " años", "<br>", sexo_etq, ": ",
+      round(porcentaje, 1), "%"
+    ) #creating the text visible when the cursor passes on the single bar (year, group, sex, percentage)
+  ) |>
+  arrange(anio, pais, sexo_etq, grupo_edad) #puts them in chrono order
+
+p_pir <- ggplot(df_pir_plot,
+                aes(x = grupo_edad, 
+                    y = porc_plot, 
+                    fill = sexo_etq, 
+                    frame = anio, 
+                    ids = id_barra, #unique id for every bar so the graph is fluid
+                    text = texto,
+                    group = id_barra)) +
+  geom_col(width = 0.85, position = "identity") + 
+  coord_flip(ylim = c(-5, 5)) + #rotates the graph by 90° because of problems with geom_piramid
+  facet_wrap(~ pais) + #create one graph for every country
+  scale_y_continuous(labels = function(x) paste0(abs(x), "%")) +
+  scale_fill_manual(values = c("Hombres" = "#2A6F97", 
+                               "Mujeres" = "#B5543C")) +
+  labs(
+    title = "Evolución de la pirámide de población (2000-2050)",
+    x = NULL, 
+    y = "% sobre la población total", 
+    fill = NULL) +
+  theme_minimal(base_size = 11) +
+  theme(legend.position = "none")
+
+plotly::ggplotly(p_pir, #now he graph is interactive
+                 tooltip = "text",#shows only the specific text when the cursor passes by
+                 height = 450) |> #fixes the dimension in the html final view
+  plotly::animation_opts(frame = 250, #milliseconds per year (every second is 4 years)
+                         transition = 150, #millisecond per transition
+                         redraw = FALSE) |> #the same axis always
+  plotly::animation_slider(currentvalue = list(prefix = "Año: "))
+```
+
+Las pirámides muestran el mismo cambio en los dos países: la población se desplaza hacia arriba. En España, el grupo de edad más numeroso hoy es el de 45 a 49 años; en 2050 será el de 70 a 74. Los mayores de 65 años pasan del 20,7% al 32,7% de la población, y los de 80 o más casi se duplican (del 6,2% al 12,1%). En Italia, en 2050 el grupo más numeroso será el de 85 años o más, y los mayores de 65 llegarán al 33,7%. Al mismo tiempo, la población de 20 a 64 años baja en España del 61% al 51%, y en Italia del 58% al 51%.
+
+## ¿Cuántos trabajan de verdad?
+
+La ratio demográfica utiliza a todas las personas de 15 a 64 años, estén ocupadas o no. Si comparamos los ocupados con los mayores de 65 años, obtenemos una ratio inferior:
+
+```{r}
+#| label: tbl-ratio-real
+#| tbl-cap: "Personas en edad de trabajar y ocupados por cada mayor de 65 años (último año disponible). Fuente: Eurostat (demo_pjangroup, lfsa_egan). Elaboración propia."
+df_ratio_real |>
+  inner_join(df_nombres, by = "geo") |>
+  group_by(geo) |>
+  filter(anio == max(anio)) |>
+  ungroup() |>
+  arrange(orden) |>
+  select(`País` = pais,
+         `Año` = anio,
+         `Personas de 15-64 por mayor` = ratio_demografica,
+         `Ocupados por mayor` = ratio_real) |>
+  knitr::kable(digits = 2, format.args = list(decimal.mark = ","))
+```
+
+En España, por cada mayor de 65 años hay 3,2 personas en edad de trabajar, pero solo 2,2 ocupados: se "pierde" una persona por el camino. En Italia la caída es parecida, pero parte de un nivel más bajo, y se queda en 1,7 ocupados por mayor, por debajo de la UE (2,1).
+
+```{r}
+#| label: fig-ratio-real
+df_plot_real <- df_ratio_real_largo |>
+  inner_join(df_nombres, by = "geo") |>
+  group_by(geo) |>
+  filter(anio == max(anio)) |>
+  ungroup() |>
+  mutate(
+    pais = forcats::fct_reorder(pais, orden),
+    tipo_etq = if_else(tipo_ratio == "ratio_demografica",
+                       "Personas de 15-64 por mayor",
+                       "Ocupados por mayor")
+  )
+
+ggplot(df_plot_real, 
+       aes(x = pais, 
+           y = personas_por_mayor, 
+           fill = tipo_etq)) +
+  geom_col(position = position_dodge(width = 0.7), 
+           width = 0.6) +
+  geom_text(aes(label = scales::number(personas_por_mayor, accuracy = 0.01, 
+                                       decimal.mark = ",")),
+            position = position_dodge(width = 0.7),
+            vjust = -0.4,
+            size = 3.5) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  scale_fill_manual(values = c("Personas de 15-64 por mayor" = "#2A6F97",
+                               "Ocupados por mayor"          = "#B5543C")) +
+  labs(title = "Ratio demográfica frente a ratio real (2025)",
+       subtitle = "Personas en edad de trabajar y ocupados por cada mayor de 65 años",
+       x = NULL,
+       y = "Personas por cada mayor de 65",
+       fill = NULL,
+       caption = "Fuente: Eurostat (demo_pjangroup, lfsa_egan). Elaboración propia.") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+¿Quién falta en el mercado laboral? La tasa de empleo de algunos grupos da la respuesta:
+
+```{r}
+#| label: tbl-tasa-empleo
+#| tbl-cap: "Tasa de empleo por grupos en 2025 (%). Fuente: Eurostat (lfsa_ergan)."
+# una columna por país con pivot_wider(), para comparar los grupos de un vistazo
+df_tasa_empleo |>
+  filter(anio == 2025) |>
+  inner_join(df_nombres, by = "geo") |>
+  mutate(grupo = factor(grupo, levels = c("Total 20-64", "Mujeres 20-64",
+                                          "Mayores 55-64", "Extranjeros 20-64"))) |>
+  arrange(grupo, orden) |>   # grupos en este orden y países en el orden de df_nombres
+  select(Grupo = grupo, pais, tasa_empleo) |>
+  pivot_wider(names_from = pais, values_from = tasa_empleo) |>
+  knitr::kable(digits = 1, format.args = list(decimal.mark = ","))
+```
+
+Los dos países están por debajo de la UE en todos los grupos. La diferencia más grande es la del empleo femenino en Italia: 58%, más de 13 puntos por debajo de la media europea. En España la distancia con la UE es menor, pero también hay margen en las mujeres y en los mayores de 55 años (unos 4 puntos menos que la UE en los dos casos).
+
+```{r}
+#| label: fig-dispersion-ue
+df_disp_ratio <- df_ratio_total |>
+  filter(tipo == "Observado") |>
+  group_by(geo) |>
+  filter(anio == max(anio)) |>
+  ungroup() |>
+  select(geo, ratio)
+
+df_disp_empleo <- df_tasa_empleo |>
+  filter(anio == 2025, grupo == "Total 20-64") |>
+  select(geo, tasa_empleo)
+
+df_plot_disp <- df_disp_ratio |>
+  inner_join(df_disp_empleo, by = "geo") |>
+  mutate(
+    destacado = case_when(
+      geo == "ES"        ~ "España",
+      geo == "IT"        ~ "Italia",
+      geo == "EU27_2020" ~ "UE",
+      TRUE               ~ "Otros países UE"
+    ),
+    etiqueta = if_else(geo %in% c("ES", "IT", "EU27_2020"), destacado, geo)
+  )
+
+ue_ratio  <- df_plot_disp |> filter(geo == "EU27_2020") |> pull(ratio)
+ue_empleo <- df_plot_disp |> filter(geo == "EU27_2020") |> pull(tasa_empleo)
+
+ggplot(df_plot_disp, 
+       aes(x = ratio, 
+           y = tasa_empleo, 
+           color = destacado)) +
+  geom_vline(xintercept = ue_ratio,  
+             linetype = "dashed", 
+             color = "grey70") +
+  geom_hline(yintercept = ue_empleo, 
+             linetype = "dashed", 
+             color = "grey70") +
+  geom_point(size = 3) +
+  ggrepel::geom_text_repel(aes(label = etiqueta), 
+                           size = 3, 
+                           show.legend = FALSE) +
+  scale_color_manual(values = c("España"          = "#3D2B25",
+                                "Italia"          = "#2A6F97",
+                                "UE"              = "#B5543C",
+                                "Otros países UE" = "grey65")) +
+  scale_y_continuous(labels = scales::label_number(suffix = " %")) +
+  labs(title = "Envejecimiento y tasa de empleo en la UE (2025)",
+       subtitle = "Las líneas discontinuas marcan la media de la UE",
+       x = "Ratio de dependencia (mayores de 65 por cada 100 de 15-64)",
+       y = "Tasa de empleo 20-64 (%)",
+       color = NULL,
+       caption = "Fuente: Eurostat (demo_pjanind, lfsa_ergan). Elaboración propia.") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+Si comparamos los 27 países, Italia es un caso extremo: tiene la ratio de dependencia más alta de la UE (39) y, a la vez, la tasa de empleo más baja (67,6%). Por eso es también el país con menos ocupados por cada mayor (1,65). España está en una situación distinta: su ratio de dependencia (31,2) está por debajo de la media europea, pero su tasa de empleo (72,4%) es la cuarta más baja de la UE, solo por delante de Italia, Rumanía y Grecia. Es decir, en España el margen de mejora está sobre todo en el empleo.
+
+## ¿Quién sostiene el sistema?
+
+En las partes 1 y 2 hemos medido el problema con la población y con los ocupados. Ahora lo medimos con los datos del propio sistema de pensiones: cuántas personas cotizan a la Seguridad Social por cada pensión que se paga. Y lo miramos por comunidades autónomas, porque dentro de España las diferencias son muy grandes.
+
+```{r}
+#| label: tbl-espana-pensiones
+#| tbl-cap: "España (17 comunidades autónomas): pensiones, afiliados y población. Fuente: INE, Seguridad Social y Ministerio de Trabajo. Elaboración propia."
+df_ccaa_espana |>
+  mutate(anio = as.character(anio)) |>    #- como texto, para que no salga "2.016"
+  select(`Año` = anio,
+         Pensiones = pensiones,
+         Afiliados = afiliados,
+         `Afiliados por pensión` = afiliados_por_pension,
+         `Pensiones por 1.000 hab.` = pensiones_por_1000_hab) |>
+  knitr::kable(digits = c(0, 0, 0, 2, 1),
+               format.args = list(big.mark = ".", decimal.mark = ","))
+```
+
+En España hay unos dos afiliados por cada pensión: 1,87 en 2016 y 2,09 en 2025. Es una cifra parecida a la de la parte 2 (2,2 ocupados por cada mayor de 65 años), aunque no miden exactamente lo mismo: un trabajador con dos empleos puede contar como dos afiliaciones, y las pensiones no son solo de jubilación (también hay de viudedad, incapacidad u orfandad).
+
+En los últimos diez años la ratio ha **mejorado**: los afiliados han crecido un 23% y las pensiones solo un 10%. Es decir, el empleo ha crecido más deprisa que el número de pensiones. La única caída es la de 2020, por la COVID-19, y en 2022 ya se supera el nivel de antes de la pandemia. Al mismo tiempo, las pensiones por cada 1.000 habitantes siguen subiendo (de 203 a 211), porque la población envejece.
+
+```{r}
+#| label: fig-afiliados-pensiones-indice
+df_evol_idx <- df_ccaa_espana |>
+  mutate(
+    idx_afiliados = afiliados / afiliados[anio == 2016] * 100,
+    idx_pensiones = pensiones / pensiones[anio == 2016] * 100   
+    #everithing in base 100 to normalize it and have a single graph for affiliated and retired
+  ) |>
+  select(anio, idx_afiliados, idx_pensiones) |>
+  pivot_longer(cols = c(idx_afiliados, idx_pensiones),
+               names_to = "serie",
+               values_to = "indice") |>
+  mutate(serie = if_else(serie == "idx_afiliados", "Afiliados", "Pensiones"))
+
+df_evol_fin <- df_evol_idx |> filter(anio == 2025)
+
+#- affiliated value in 2019 (needed for the reference line)
+nivel_2019 <- df_evol_idx |>
+  filter(serie == "Afiliados", anio == 2019) |>
+  pull(indice)
+
+ggplot(df_evol_idx, aes(x = anio, y = indice, color = serie)) +
+  #- vertical rectangle to highlight 2020 fall
+  annotate(geom = "rect",
+           xmin = 2019.6, xmax = 2020.4,
+           ymin = -Inf, ymax = Inf,
+           fill = "grey85", alpha = 0.45) +
+  #- dotted line on 2019
+  geom_hline(yintercept = nivel_2019, 
+             linetype = "dotted", 
+             color = "#2A6F97", 
+             alpha = 0.7) +
+  geom_hline(yintercept = 100, 
+             linetype = "dashed", 
+             color = "grey75") +
+  #- vertical line on 2021 (surpassing 2019)
+  geom_vline(xintercept = 2021, 
+             linetype = "dashed", 
+             color = "grey65") +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2.5) +
+ geom_text(
+    data = df_evol_idx |> filter(anio > 2016, anio < 2025),
+    aes(label = scales::number(indice, accuracy = 0.1, decimal.mark = ",")),
+    nudge_y = 1,          
+    size = 2.9,
+    fontface = "bold",
+    show.legend = FALSE) +
+  #- white labels at 2025
+  ggrepel::geom_label_repel(
+    data = df_evol_fin,
+    aes(label = paste0(serie, ": ", scales::number(indice, accuracy = 0.1, 
+                                                   decimal.mark = ","))),
+    direction = "y",
+    fill = "white",
+    linewidth = 0.3,
+    label.padding = unit(0.18, "lines"),
+    hjust = 0,
+    nudge_x = 0.3,
+    segment.color = "grey70",
+    size = 3.2,
+    fontface = "bold",
+    show.legend = FALSE
+  ) +
+  #- text for 2020
+  annotate(geom = "text",
+           x = 2020, y = 101.2,
+           label = "Caída 2020\n(COVID-19)",
+           color = "grey35",
+           size = 2.9,
+           fontface = "italic") +
+  #- text for 2021
+  annotate(geom = "text",
+           x = 2021.15, y = 101.2,
+           label = "2021:\nsupera nivel 2019",
+           hjust = 0,
+           color = "grey35",
+           size = 2.9,
+           fontface = "italic") +
+  scale_x_continuous(breaks = 2016:2025, 
+                     expand = expansion(mult = c(0.02, 0.25))) +
+  scale_color_manual(values = c("Afiliados" = "#2A6F97", 
+                                "Pensiones" = "#B5543C")) +
+  labs(title = "Evolución de afiliados y pensiones en España (2016 = 100)",
+       subtitle = "Crecimiento relativo desde 2016 (17 comunidades autónomas)",
+       x = NULL,
+       y = "Índice (2016 = 100)",
+       color = NULL,
+       caption = "Fuente: Seguridad Social y Ministerio de Trabajo. Elaboración propia.") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+```{r}
+#| label: tbl-ccaa-2025
+#| tbl-cap: "Afiliados por pensión y pensiones por 1.000 habitantes por comunidad autónoma. Fuente: INE, Seguridad Social y Ministerio de Trabajo. Elaboración propia."
+df_ccaa_2016 <- df_ccaa |>
+  filter(anio == 2016) |>
+  select(cod_ccaa, afiliados_por_pension_2016 = afiliados_por_pension)
+
+df_ccaa |>
+  filter(anio == 2025) |>
+  left_join(df_ccaa_2016, by = "cod_ccaa") |>
+  mutate(cambio = afiliados_por_pension - afiliados_por_pension_2016) |>
+  arrange(desc(afiliados_por_pension)) |>
+  select(Comunidad = ccaa,
+         `Afiliados por pensión, 2016` = afiliados_por_pension_2016,
+         `Afiliados por pensión, 2025` = afiliados_por_pension,
+         Cambio = cambio,
+         `Pensiones por 1.000 hab., 2025` = pensiones_por_1000_hab) |>
+  knitr::kable(digits = c(0, 2, 2, 2, 0), format.args = list(decimal.mark = ","))
+```
+
+Las diferencias entre comunidades son enormes. En Madrid hay casi 3 afiliados por pensión (2,97) y en Baleares 2,75; en Asturias solo 1,30 y en Galicia 1,39, menos de la mitad que en Madrid. Las comunidades con menos afiliados por pensión son también las más envejecidas: Asturias, Galicia y Castilla y León son las que tienen más pensiones por cada 1.000 habitantes (entre 264 y 298), mientras que en Canarias, Murcia y Baleares no llegan a 171.
+
+Entre 2016 y 2025 la ratio ha mejorado en las 17 comunidades, pero no por igual. Madrid (+0,35), Murcia (+0,33) y la Comunitat Valenciana (+0,29) son las que más han ganado, mientras que en Extremadura casi no ha cambiado (+0,01) y en el País Vasco ha subido muy poco (+0,06). Por eso ha crecido la distancia entre la comunidad con más afiliados por pensión y la que menos tiene: de 1,45 en 2016 a 1,67 en 2025.
+
+```{r}
+#| label: fig-ccaa-2025
+media_es_2025 <- df_ccaa_espana |>
+  filter(anio == 2025) |>
+  pull(afiliados_por_pension)
+
+df_plot_ccaa <- df_ccaa |>
+  filter(anio == 2025) |>
+  mutate(
+    ccaa.f = forcats::fct_reorder(ccaa, afiliados_por_pension),
+    grupo_media = if_else(afiliados_por_pension >= media_es_2025,
+                          "Por encima de la media",
+                          "Por debajo de la media")
+  )
+
+ggplot(df_plot_ccaa, aes(x = afiliados_por_pension, y = ccaa.f, fill = grupo_media)) +
+  geom_col() +
+  geom_vline(xintercept = media_es_2025, 
+             linetype = "dashed", 
+             color = "#3D2B25",
+             alpha = 0.5) +
+  geom_text(aes(label = scales::number(afiliados_por_pension, accuracy = 0.01, 
+                                       decimal.mark = ",")),
+            hjust = -0.1,
+            size = 3) +
+  #- label on the five mentioned comunidad
+  annotate(geom = "label",
+           x = c(3.2, 2.75, 2.31, 1.98, 1.94),
+           y = c("Madrid", "Murcia", "C. Valenciana", "País Vasco", "Extremadura"),
+           label = c("+0,35", "+0,33", "+0,29", "+0,06", "+0,01"),
+           fill = "#2E7D32",
+           color = "white",
+           size = 2.7,
+           hjust = 0) +
+  #- nota sulla brecha max-min
+  annotate(geom = "text",
+           x = 3.4, y = 2,
+           label = "Brecha: 1,45 (2016) → 1,67 (2025)",
+           hjust = 1, size = 2.8, fontface = "italic") +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.22))) +
+  scale_fill_manual(values = c("Por encima de la media" = "#2A6F97",
+                               "Por debajo de la media" = "#B5543C")) +
+  labs(title = "Afiliados por pensión por comunidad autónoma (2025)",
+       subtitle = paste("La línea discontinua es la media de España:",
+                        scales::number(media_es_2025, accuracy = 0.01, 
+                                       decimal.mark = ",")),
+       x = "Afiliados por pensión",
+       y = NULL,
+       fill = NULL,
+       caption = "Fuente: Seguridad Social y Ministerio de Trabajo. Elaboración propia.") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+Esta parte llega solo hasta 2025: no hay proyecciones oficiales de afiliados y pensiones por comunidad autónoma hasta 2050, como las de Eurostat para la población.
+
+
+# Resultados
+
+Para responder a la pregunta hacemos una cuenta sencilla. La proyección de Eurostat nos dice cuántas personas en edad de trabajar habrá por cada mayor en 2050 (es `100 / ratio`). Sobre eso planteamos dos escenarios para el empleo:
+
+- **Escenario A:** cada país mantiene el cociente de 2025 entre ocupados (15 años o más) y población de 15 a 64 años.
+- **Escenario B:** España e Italia alcanzan el cociente de 2025 de la UE.
+
+Además calculamos qué proporción de ocupados haría falta en 2050 para mantener los ocupados por mayor que hay hoy.
+
+```{r}
+#| label: escenario-2050
+# qué parte de la población en edad de trabajar está ocupada hoy (último año)
+# ocupados / pob_15_64: si es 0,68, hay 68 ocupados por cada 100 personas de 15-64
+df_hoy <- df_ratio_real |>
+  group_by(geo) |>
+  filter(anio == max(anio)) |>
+  ungroup() |>
+  mutate(ocupados_sobre_15_64 = ocupados / pob_15_64) |>
+  select(geo, ocupados_por_mayor_hoy = ratio_real, ocupados_sobre_15_64)
+
+# el mismo dato para la media de la UE (un solo número, con pull())
+ocupados_sobre_15_64_ue <- df_hoy |>
+  filter(geo == "EU27_2020") |>
+  pull(ocupados_sobre_15_64)
+
+df_escenario_2050 <- df_ratio_total |>
+  filter(anio == 2050) |>
+  select(geo, ratio_2050 = ratio) |>
+  left_join(df_hoy, by = "geo") |>
+  mutate(en_edad_por_mayor_2050 = 100 / ratio_2050,
+         ocupados_por_mayor_2050_A = en_edad_por_mayor_2050 * ocupados_sobre_15_64,
+         ocupados_por_mayor_2050_B = en_edad_por_mayor_2050 * ocupados_sobre_15_64_ue,
+         ocupados_sobre_15_64_necesario = ocupados_por_mayor_hoy / en_edad_por_mayor_2050)
+
+write_csv(df_escenario_2050, "datos/limpios/escenario_2050.csv")
+```
+
+```{r}
+#| label: tbl-escenario-2050
+#| tbl-cap: "Ocupados por cada mayor de 65 años: hoy y en 2050 según los dos escenarios. Fuente: Eurostat (proj_23ndbi, demo_pjangroup, lfsa_egan). Elaboración propia."
+df_escenario_2050 |>
+  inner_join(df_nombres, by = "geo") |>
+  arrange(orden) |>
+  mutate(ocupados_100_hoy       = ocupados_sobre_15_64 * 100,             # por cada 100 personas de 15-64
+         ocupados_100_necesario = ocupados_sobre_15_64_necesario * 100) |>
+  select(`País` = pais,
+         Hoy = ocupados_por_mayor_hoy,
+         `2050, escenario A` = ocupados_por_mayor_2050_A,
+         `2050, escenario B` = ocupados_por_mayor_2050_B,
+         `Ocupados por cada 100 de 15-64, hoy` = ocupados_100_hoy,
+         `Ocupados por cada 100 de 15-64 necesarios en 2050` = ocupados_100_necesario) |>
+  knitr::kable(digits = c(0, 2, 2, 2, 0, 0), format.args = list(decimal.mark = ","))
+```
+
+En el escenario A, **en 2050 habría alrededor de un ocupado por cada persona de 65 años o más**, tanto en España como en Italia, frente a unos dos en 2025.
+
+¿Puede el empleo compensarlo? **En el escenario B, mejora la ratio, pero no recuperamos los niveles de 2025.** España e Italia ganarían menos de 0,2 ocupados por mayor respecto al escenario A. Para mantener la ratio actual harían falta 129 ocupados por cada 100 personas de 15 a 64 años en España y 101 en Italia. Son valores muy superiores a los actuales (68 y 65), incluso a la referencia de la UE (73).
+
+Estos ejercicios no son predicciones de empleo. Dividimos todos los ocupados de 15 años o más entre la población de 15 a 64 años, por lo que este cociente no es la tasa de empleo y puede superar el 100%. Tampoco mide por sí solo la sostenibilidad financiera de las pensiones. La parte 3 aporta otra perspectiva, con datos del sistema de pensiones: en 2025 hay 2,09 afiliados por pensión en España, una cifra parecida a los 2,2 ocupados por mayor de los que partimos.
+
+
+# Conclusiones
+
+<!-- Entre los tres. Propuesta para las partes 1 y 2: -->
+
+España envejece más tarde que Italia, pero más deprisa: en 2050 las dos estarán en una situación muy parecida, con unos 60 mayores por cada 100 personas en edad de trabajar. Contar solo a quien trabaja de verdad empeora el panorama, porque en los dos países el empleo está por debajo de la media europea, sobre todo el de las mujeres en Italia.
+
+Aumentar el empleo ayudaría, pero en los escenarios analizados no compensa el envejecimiento. Con las proporciones de ocupados de 2025, en 2050 habría alrededor de un ocupado por cada mayor de 65 años.
+
+<!-- Propuesta para la parte 3 (Lara puede cambiarla): -->
+
+Los datos del sistema de pensiones confirman esta imagen y añaden dos matices. El primero: entre 2016 y 2025 los afiliados han crecido más deprisa que las pensiones, y hoy hay 2,09 afiliados por pensión, frente a 1,87 en 2016. En la última década el empleo sí ha compensado el aumento de las pensiones; el problema es que el envejecimiento que viene hasta 2050 es mucho más fuerte que el de estos años. El segundo: dentro de España las diferencias son muy grandes. En Madrid hay casi tres afiliados por pensión; en Asturias y Galicia, menos de uno y medio. En las comunidades más envejecidas el problema no es de 2050: ya está aquí.
+
+
+# Bibliografía
+
+**Uso de inteligencia artificial:** hemos usado Claude y ChatGPT como apoyo para organizar el proyecto, entender las tablas y los códigos de Eurostat, corregir partes del código y revisar la redacción.
+
+::: {#refs}
+:::

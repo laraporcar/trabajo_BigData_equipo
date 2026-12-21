@@ -1,0 +1,24 @@
+---
+title: "Demografía y mercado laboral: ¿quién paga el futuro?"
+image: imagenes/portada.png
+about:
+  template: trestles
+  image-width: 16em
+  image-shape: rectangle
+  links:
+    - icon: github
+      text: Github
+      href: https://github.com/chriszappino
+
+code-tools: false
+---
+
+Somos Christian Zappino, Lara Porcar Honrubia y Francesco Chiavarino, y en este trabajo analizamos si el empleo puede compensar el envejecimiento de la población en **España e Italia**, comparándolas con la media de la UE.
+
+Esta web sirve para presentar el trabajo en equipo para la asignatura "Programación y manejo de datos en la era del Big Data", de la Facultat d'Economia de la Universitat de València (curso 2026-27).
+
+La web de la asignatura está [aquí](https://perezp44.github.io/intro-ds-26-27-web/){target="_blank"}.
+
+La pregunta que intentamos responder es: **¿cuántos trabajadores habrá por cada jubilado en 2050 en España e Italia, y puede el empleo compensar el envejecimiento?** Para responderla usamos datos oficiales de Eurostat y, para estudiar España por comunidades autónomas, del INE, la Seguridad Social y el Ministerio de Trabajo. Todos los datos los analizamos con R.
+
+El trabajo puede verse [aquí](my_trabajo_BigData.html){target="_blank"}, y las slides [aquí](my_slides_BigData.html){target="_blank"}.
