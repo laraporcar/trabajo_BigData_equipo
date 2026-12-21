@@ -1,0 +1,21 @@
+/*-- scss:defaults --*/
+// Colores del trabajo: verdes a partir de #008471
+$verde:  #008471;
+$oscuro:     #0B4A41;
+$claro:      #FAFDFB;
+
+$primary:        $verde;
+$secondary:      #647A73;
+$body-bg:        $claro;
+$body-color:     #1F2B28;
+$headings-color: $oscuro;
+$link-color:     $verde;
+$navbar-bg:      #008471;   // verde de la barra de arriba
+$navbar-fg:      #FFFFFF;
+$navbar-hl:      #D5F2EB;
+
+/*-- scss:rules --*/
+// tablas: cabecera con línea de color
+.table thead th {
+  border-bottom: 2px solid $verde;
+}

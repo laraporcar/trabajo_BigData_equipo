@@ -1,0 +1,131 @@
+#- este PRIMER bloque mejor no tocarlo -----------------------------------------
+project:
+  title: "trabajo_BigData_equipo"
+  type: website
+  output-dir: docs
+  render:
+    - index.qmd
+    - my_trabajo_BigData.qmd
+    - my_slides_BigData.qmd
+  preview:
+    port: 4445
+    browser: true
+    watch-inputs: true
+    navigate: true
+
+#- para incluir el logo de la UV en la pestaña del navegador
+include-in-header:
+  - text: |
+     <link rel = "shortcut icon" href = "imagenes/my_favicon_uv.jpeg" />
+
+#- agrandar imágenes
+lightbox: true
+
+#- anchor sections (links en las secciones)
+anchor-sections: true
+
+#- otros enlaces (aparecen debajo del TOC)
+other-links:
+  - text: Web del curso
+    href: https://perezp44.github.io/intro-ds-26-27-web/
+  - text: Trabajos de cursos anteriores
+    href: https://perezp44.github.io/intro-ds-26-27-web/mas-cosas/07-trabajos_2025-26.html
+  - text: Repo del trabajo
+    href: https://github.com/laraporcar/trabajo_BigData
+
+
+#- este SEGUNDO bloque puedes tocarlo pero no hace falta -----------------------
+
+#- opciones para el índice (TOC)
+toc: true
+toc-depth: 3
+toc-location: right
+toc-title: "Índice"
+
+#- los links se abren en pestañas nuevas
+link-external-newwindow: true
+
+#- Cross-references
+crossref:
+  fig-title: Gráfico
+  tbl-title: Tabla
+
+fig-cap-location: bottom
+fig-format: png
+fig-dpi: 300
+
+#- opciones para los chunks de código
+code-copy: true
+code-overflow: scroll   #- con "wrap" + números de línea el código salía cortado a la izquierda
+code-fold: true
+code-line-numbers: true
+code-tools: true
+
+#- opciones de knitr
+knitr:
+  opts_chunk:
+    collapse: true
+    comment: "#>"
+    fig.asp: 7/9
+    out.width: "95%"
+    fig.align: "center"
+    R.options:
+      scipen: 999   #- para quitar la notación científica
+
+editor_options:
+  chunk_output_type: console
+
+license: CC BY
+
+execute:
+  echo: true
+  eval: true
+  message: false
+  warning: false
+  #freeze: true  #- des-comentar cuando estéis tuneando la web
+
+
+#- ESTRUCTURA de la página WEB ---------------------------------------------------
+website:
+  title: "¿Quién paga el futuro?"
+  favicon: imagenes/my_favicon_uv.jpeg
+  search:
+    location: navbar
+    type: overlay
+    copy-button: true
+  navbar:
+    pinned: true
+    left:
+      - icon: house-door
+        href: index.html
+    right:
+      - text: "Trabajo en equipo"
+        href: my_trabajo_BigData.qmd
+      - text: "Slides"
+        href: my_slides_BigData.qmd
+      - icon: github
+        href: https://github.com/chriszappino
+  page-footer:
+    border: true
+    background: "#2AAD44"
+    left: "© 2026 Christian Zappino, Francesco Chiavarino, Lara Porcar Honrubia"
+    center: "Hecho con [Quarto](https://quarto.org)"
+    right:
+      - icon: github
+        href: https://github.com/chriszappino
+
+
+#- FORMATO -----------------------------------------------------------------------
+format:
+  html:
+    page-layout: full
+    theme:
+      - flatly
+      - assets/tema.scss
+    css:
+      - assets/styles.css
+    mainfont: Lato
+    highlight-style: a11y
+
+lang: es
+language: assets/_my_language-es.yml

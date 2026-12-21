@@ -1,0 +1,169 @@
+/*-- scss:defaults --*/
+@import url('https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap');
+
+// Los mismos colores que la web
+$verde: #008471;
+$oscuro:    #0B4A41;
+$claro:     #FAFDFB;
+$suave:     #DDF0EC;
+$gris:      #52665F;
+
+$backgroundColor: $claro;
+$body-bg: $claro;
+$body-color: #1F2B28;
+$link-color: $verde;
+$font-family-sans-serif: "Lato", "Helvetica Neue", Arial, sans-serif;
+$presentation-heading-font: "Lato", "Helvetica Neue", Arial, sans-serif;
+$presentation-heading-color: $oscuro;
+$presentation-heading-font-weight: 900;
+$presentation-heading-text-transform: none;
+$presentation-font-size-root: 34px;
+$presentation-h2-font-size: 1.55em;
+$code-block-font-size: 0.58em;
+
+/*-- scss:rules --*/
+
+// ---- títulos de las slides: sin la línea gruesa, con una barrita de color
+.reveal h2 {
+  letter-spacing: -0.01em;
+  margin-bottom: 0.7em;
+}
+.reveal h2::after {
+  content: "";
+  display: block;
+  width: 70px;
+  height: 5px;
+  margin-top: 0.25em;
+  background: $verde;
+  border-radius: 3px;
+}
+
+// ---- portada
+.reveal #title-slide {
+  text-align: left;
+  .title    { color: #FFFFFF; font-size: 2.4em; font-weight: 900; line-height: 1.05; }
+  .subtitle { color: #A8E0D2; font-size: 1.05em; font-weight: 400; margin-top: 0.3em; }
+  .quarto-title-authors { justify-content: flex-start; margin-top: 1.6em; }
+  .quarto-title-author-name { color: #E3F4F0; font-size: 0.75em; }
+  .quarto-title-author { padding-left: 0; padding-right: 1em; }
+  .date, .institute { color: #B5D3CB; font-size: 0.6em; }
+}
+
+// ---- slides de color (pregunta, gracias)
+.reveal section.oscura h2,
+.reveal section.oscura p,
+.reveal section.oscura li { color: #FFFFFF; }
+.reveal section.oscura h2::after { background: #A8E0D2; }
+
+.pregunta-grande {
+  font-size: 1.6em;
+  font-weight: 900;
+  line-height: 1.2;
+  margin-top: 0.8em;
+}
+.pregunta-sub {
+  font-size: 1em;
+  margin-top: 0.8em;
+  opacity: 0.85;
+}
+
+// ---- tarjetas con un número grande
+.tarjeta {
+  background: #FFFFFF;
+  border-left: 6px solid $verde;
+  border-radius: 10px;
+  padding: 0.55em 0.8em;
+  margin-bottom: 0.5em;
+  box-shadow: 0 2px 10px rgba(11, 74, 65, 0.08);
+}
+.numero {
+  display: block;
+  font-size: 2em;
+  font-weight: 900;
+  color: $verde;
+  line-height: 1.1;
+}
+.etiqueta {
+  display: block;
+  font-size: 0.72em;
+  color: $gris;
+  margin-top: 0.25em;
+  line-height: 1.3;
+}
+.tarjeta.gris { border-left-color: #647A73; }
+.tarjeta.larga .numero { font-size: 1.15em; white-space: nowrap; }
+.tarjeta.gris .numero { color: $oscuro; }
+
+// ---- la idea clave de cada slide
+.clave {
+  margin-top: 0.8em;
+  padding: 0.45em 0.9em;
+  background: $suave;
+  border-radius: 8px;
+  font-size: 0.8em;
+  font-weight: 700;
+  color: $oscuro;
+}
+
+// ---- texto pequeño y destacados
+.pequeno { font-size: 0.7em; color: $gris; }
+.destacado { color: $verde; font-weight: 900; }
+.subtitulo-col {
+  font-size: 0.75em;
+  font-weight: 900;
+  color: $oscuro;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.4em;
+}
+
+// ---- rejilla de 2 x 2 (conclusiones)
+.rejilla {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5em;
+}
+.rejilla .tarjeta { margin-bottom: 0; font-size: 0.85em; }
+.rejilla .tarjeta p { margin: 0; }
+
+// ---- tablas
+.reveal table {
+  font-size: 0.8em;
+  width: 100%;
+  border-collapse: collapse;
+}
+.reveal table th {
+  background: $oscuro;
+  color: #FFFFFF;
+  border-bottom: none;
+  padding: 0.35em 0.6em;
+}
+.reveal table td {
+  padding: 0.35em 0.6em;
+  border-bottom: 1px solid #D5E6E1;
+}
+.reveal table tbody tr:nth-child(even) { background: #F1F8F6; }
+
+// ---- código y "chips" con las funciones
+.reveal pre { box-shadow: none; border-radius: 8px; }
+.reveal pre code { background: #FFFFFF; border: 1px solid #D5E6E1; border-radius: 8px; }
+.cadena code {
+  display: inline-block;
+  background: #FFFFFF;
+  border: 1px solid $verde;
+  border-radius: 999px;
+  padding: 0.1em 0.55em;
+  margin: 0.1em 0;
+  color: $verde;
+}
+
+// ---- pie de página y logo
+.reveal .footer { font-size: 14px; color: #647A73; }
+.reveal .slide-logo { max-height: 42px !important; }
+.reveal .slide-number { font-size: 14px; color: #647A73; background: transparent; }
+
+// ---- gráficos: sin márgenes, para que quepa la idea clave debajo
+.reveal .cell, .reveal .cell p, .reveal .cell figure, .reveal .cell img { margin: 0 !important; }
+.reveal .cell img { display: block; }
+.reveal .cell + .clave { margin-top: 0.45em; }
+.compacta { font-size: 0.84em; }
