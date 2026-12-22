@@ -58,7 +58,14 @@ div.column.col-v-center{
 /* definiendo estilos de los párrafos */ 
 /* justificar el texto del body y listas */
 p, ul, ol {
-  text-align: justify; }              
+  text-align: justify; }
+
+/* el índice (TOC) y los menús NO se justifican: si no, salen espacios enormes */
+#TOC, #TOC ul, #TOC li, #TOC a,
+nav[role="doc-toc"] ul, nav[role="doc-toc"] a,
+.quarto-other-links ul, .quarto-other-links a,
+.navbar ul, .sidebar ul {
+  text-align: left !important; }              
   
 
 
