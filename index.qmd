@@ -19,6 +19,6 @@ Esta web sirve para presentar el trabajo en equipo para la asignatura "Programac
 
 La web de la asignatura está [aquí](https://perezp44.github.io/intro-ds-26-27-web/){target="_blank"}.
 
-La pregunta que intentamos responder es: **¿cuántos trabajadores habrá por cada jubilado en 2050 en España e Italia, y puede el empleo compensar el envejecimiento?** Para responderla usamos datos oficiales de Eurostat y, para estudiar España por comunidades autónomas, del INE, la Seguridad Social y el Ministerio de Trabajo.
+La pregunta que intentamos responder es: **¿cuántos trabajadores habrá por cada jubilado en 2050 en España e Italia, y puede el empleo compensar el envejecimiento?** Para responderla usamos datos oficiales de Eurostat y, para estudiar España por comunidades autónomas, del INE, la Seguridad Social y el Ministerio de Trabajo. Todos los datos los analizamos con R.
 
 El trabajo puede verse [aquí](my_trabajo_BigData.html){target="_blank"}, y las slides [aquí](my_slides_BigData.html){target="_blank"}.
